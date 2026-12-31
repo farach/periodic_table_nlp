@@ -74,7 +74,7 @@ one maximum, one range and one example with no number. The R code keeps
 missing values as `NA` and the tables display “missing”.
 
 The reviewed source SHA-256 is
-`fa6c4209d3b33b2bd785589273fb95cef61ae226522e7f0592b159edf5ef6a2e`.
+`26996a8664159fe28955dc563463239b5b8b8a6cbde5ec990919115d95daad8c`.
 This review does not replace the historical CSV records, a dictionary
 review, a screen-reader test or human approval.
 

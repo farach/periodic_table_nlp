@@ -32,7 +32,8 @@ By the end of this lesson, you will be able to:
 ```{r}
 #| include: false
 
-options(warn = 2, knitr.kable.NA = "missing")
+options(warn = 2)
+options(knitr.kable.NA = "missing")
 stopifnot(identical(getOption("warn"), 2L))
 ```
 
