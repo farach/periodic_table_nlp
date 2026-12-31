@@ -37,19 +37,12 @@ are in place.
 - The remaining optional items in the pull request description, such as K11,
   K35, and K36, are small wording and disclosure points.
 
-## Lesson 29 maximum pay amounts
+## Resolved in lesson 29
 
-The expected answers put the amount from `Up to $21/hour` in the lower-amount
-column. The parser returns the same value, so the score counts it as a match.
-The amount is a maximum, and a paragraph below the example table says so. A
-later pull request can add an `up to` rule that puts 21 in the upper-amount
-column, and change the expected answers to match. It must also update:
-
-- the `parser_result` rule, which calls a row without a lower amount "not a
-  price";
-- the special-case table, which counts rows with an upper amount as ranges and
-  rows without a lower amount as having no number;
-- the hidden checks, the counts in the prose, and that paragraph.
+For `Up to $21/hour`, the parser and expected answers now record 21 as the
+maximum and leave the lower amount missing. The lesson counts a maximum
+separately from a range or a missing number. R assertions check the values
+directly, and a browser test checks both rendered tables.
 
 ## Lesson 74 collection builder
 
