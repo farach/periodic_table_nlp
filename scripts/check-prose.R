@@ -10,7 +10,7 @@ markdown_files <- list.files(
 
 relative_paths <- gsub("\\\\", "/", markdown_files)
 excluded <- grepl(
-  "(^|/)(_site|renv|[.]git|node_modules)/",
+  "(^|/)(_site|renv|[.]git|node_modules|[.]venv-spacy|[.]venv-nlg)/",
   relative_paths
 )
 markdown_files <- markdown_files[!excluded]
