@@ -62,7 +62,21 @@ captions in lessons 53, 56, and 57 were also corrected. They sit in code chunks
 that earlier reviews left unchanged, and the repository owner approved the
 three new captions. Existing CSV rows remain records of the earlier source and
 rendered files. They do not cover the revised text. A new rendered-page review
-of those edits remains pending.
+of those edits remains pending except for the local check below.
+
+### Lesson 29 · December 31, 2026
+
+The local Quarto 1.9.38 review covered the source, rendered prose and six
+tables in [Parsing prices from text](../6_entity_enrichment/29-price-parsing.qmd).
+In both pay tables, `pay-11` shows a missing lower amount and an upper amount
+of 21. The other 12 examples retain their values. The counts distinguish
+one maximum, one range and one example with no number. The R code keeps
+missing values as `NA` and the tables display “missing”.
+
+The reviewed source SHA-256 is
+`fa6c4209d3b33b2bd785589273fb95cef61ae226522e7f0592b159edf5ef6a2e`.
+This review does not replace the historical CSV records, a dictionary
+review, a screen-reader test or human approval.
 
 ## Vocabulary records
 

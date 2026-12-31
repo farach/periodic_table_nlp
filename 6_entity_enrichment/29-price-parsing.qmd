@@ -32,7 +32,7 @@ By the end of this lesson, you will be able to:
 ```{r}
 #| include: false
 
-options(warn = 2)
+options(warn = 2, knitr.kable.NA = "missing")
 stopifnot(identical(getOption("warn"), 2L))
 ```
 
@@ -97,12 +97,12 @@ pay_examples <- tibble(
   ),
   expected_lower = c(
     18.50, 18.50, 38000, 17, NA, 1250,
-    20, 16, 42500, 750, 21, 18,
+    20, 16, 42500, 750, NA, 18,
     38000
   ),
   expected_upper = c(
     NA, NA, NA, 19, NA, NA,
-    NA, NA, NA, NA, NA, NA,
+    NA, NA, NA, NA, 21, NA,
     NA
   )
 )
@@ -134,15 +134,13 @@ stopifnot(
 )
 ```
 
-The table contains 13 examples. One writes a five-digit amount without a comma.
-That case matters because a partial match would look like a real answer.
+Compare two of the 13 examples. In `Pay starts at $16 per hour`, $16 is the
+minimum. In `Up to $21/hour`, $21 is the maximum. The second notice gives no
+minimum, so only the upper amount has a value.
 
-When an example gives one amount, the expected answers put it in the
-lower-amount column. That is correct for `Pay starts at $16 per hour`, because
-that text gives the minimum pay. In `Up to $21/hour`, the amount is the maximum
-pay. A correct answer would put 21 in the upper-amount column and leave the
-lower amount missing. The parser below has no rule for `up to`, and a
-production parser needs one.
+For a range such as `$17-$19 an hour`, the table shows both amounts. For a
+single rate such as `$20 hourly`, it uses the lower column. The tables show
+“missing” wherever R stores `NA`.
 
 ## Extract the visible components
 
@@ -151,17 +149,31 @@ The pattern below uses the ICU regular expression engine through `stringr`. A
 optional dollar sign followed by a number that may contain commas or cents.
 It also matches an optional second number after a hyphen or the word `to`.
 
+Each example contains at most one pay offer. `str_match()` takes the first
+match in each row and puts each named part in a separate column.
+The `amount` column keeps the matched text, and `first` and `second` hold
+the numbers. The `limit` column captures `up to` immediately before the
+amount. The code `(?i)` lets the pattern match both `Up to` and `up to`.
+
+If only one number follows `up to`, the parser puts it in the upper column.
+The coordinator can then see which notices give a maximum without a starting rate.
+
 ```{r}
 parse_prices <- function(data) {
   number_pattern <- "(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?"
   amount_pattern <- paste0(
-    "(?i)(?:\\$\\s*)?", number_pattern,
-    "(?:\\s*(?:-|to)\\s*(?:\\$\\s*)?", number_pattern, ")?"
+    "(?i)(?<limit>\\bup\\s+to\\s+)?",
+    "(?<amount>(?:\\$\\s*)?(?<first>", number_pattern, ")",
+    "(?:\\s*(?:-|to)\\s*(?:\\$\\s*)?(?<second>", number_pattern, "))?)"
   )
+  parts <- str_match(data$text, amount_pattern)
+  first_amount <- as.numeric(str_remove_all(parts[, "first"], fixed(",")))
+  second_amount <- as.numeric(str_remove_all(parts[, "second"], fixed(",")))
+  maximum_only <- !is.na(parts[, "limit"]) & is.na(second_amount)
 
   data |>
     mutate(
-      amount_text = str_extract(text, amount_pattern),
+      amount_text = parts[, "amount"],
       currency = case_when(
         str_detect(text, fixed("$")) ~ "USD",
         str_detect(str_to_lower(text), "\\bdollars?\\b") ~ "USD",
@@ -173,14 +185,12 @@ parse_prices <- function(data) {
         str_detect(str_to_lower(text), "stipend") ~ "stipend",
         TRUE ~ NA_character_
       ),
-      amount_clean = str_remove_all(amount_text, "[$,]"),
-      amount_lower = as.numeric(str_extract(amount_clean, "\\d+(?:\\.\\d+)?")),
-      amount_upper = as.numeric(
-        str_match(amount_clean, "(?:-|to)\\s*(\\d+(?:\\.\\d+)?)")[, 2]
-      ),
+      amount_lower = if_else(maximum_only, NA_real_, first_amount),
+      amount_upper = if_else(maximum_only, first_amount, second_amount),
       parser_result = case_when(
-        is.na(amount_lower) ~ "not a price",
+        is.na(amount_lower) & is.na(amount_upper) ~ "not a price",
         is.na(unit) ~ "number without unit",
+        maximum_only ~ "maximum only",
         !is.na(amount_upper) ~ "range",
         TRUE ~ "single price"
       )
@@ -208,11 +218,42 @@ knitr::kable(
 ```{r}
 #| include: false
 
+maximum <- filter(price_results, example_id == "pay-11")
+minimum <- filter(price_results, example_id == "pay-08")
+pay_range <- filter(price_results, example_id == "pay-04")
+no_amount <- filter(price_results, example_id == "pay-05")
+
 stopifnot(
+  identical(price_results$example_id, pay_examples$example_id),
+  identical(maximum$amount_lower, NA_real_),
+  identical(maximum$amount_upper, 21),
+  identical(maximum$parser_result, "maximum only"),
+  identical(minimum$amount_lower, 16),
+  identical(minimum$amount_upper, NA_real_),
+  identical(minimum$parser_result, "single price"),
+  identical(pay_range$amount_lower, 17),
+  identical(pay_range$amount_upper, 19),
+  identical(pay_range$parser_result, "range"),
+  identical(no_amount$amount_lower, NA_real_),
+  identical(no_amount$amount_upper, NA_real_),
+  identical(no_amount$parser_result, "not a price"),
   identical(price_results$amount_lower[3], 38000),
-  identical(price_results$amount_lower[13], 38000),
-  identical(price_results$amount_upper[4], 19),
-  identical(price_results$parser_result[5], "not a price")
+  identical(price_results$amount_lower[13], 38000)
+)
+
+other_prices <- parse_prices(tibble(
+  text = c(
+    "Earn UP TO $21.50/hr", "up to $1,250",
+    "$17 to $19 an hour", "$20/hr for up to 8 hours"
+  )
+))
+stopifnot(
+  identical(other_prices$amount_lower, c(NA, NA, 17, 20)),
+  identical(other_prices$amount_upper, c(21.5, 1250, 19, NA)),
+  identical(
+    other_prices$parser_result,
+    c("maximum only", "number without unit", "range", "single price")
+  )
 )
 ```
 
@@ -224,23 +265,29 @@ as monthly pay, require another branch.
 
 ## Count the special cases
 
-A parser should report unresolved cases. The code below counts rows that
-require special handling.
+The two amount columns tell us how to count each example. A range needs both
+amounts. A maximum alone needs only the upper amount. If both amounts are
+missing, the parser found no number.
 
 ```{r}
+has_lower <- !is.na(price_results$amount_lower)
+has_upper <- !is.na(price_results$amount_upper)
+
 case_counts <- tibble(
   case = c(
     "thousands separator",
     "range with two numbers",
+    "maximum only",
     "missing currency",
     "no number",
     "plain four-plus digit number"
   ),
   examples = c(
     sum(str_detect(price_results$amount_text, fixed(",")), na.rm = TRUE),
-    sum(!is.na(price_results$amount_upper)),
+    sum(has_lower & has_upper),
+    sum(!has_lower & has_upper),
     sum(is.na(price_results$currency)),
-    sum(is.na(price_results$amount_lower)),
+    sum(!has_lower & !has_upper),
     sum(
       str_detect(str_remove_all(price_results$amount_text, "[$,]"), "\\d{4,}") &
         !str_detect(price_results$amount_text, fixed(",")),
@@ -265,13 +312,14 @@ knitr::kable(
 #| include: false
 
 stopifnot(
-  identical(case_counts$examples, c(3L, 1L, 2L, 1L, 1L))
+  identical(case_counts$examples, c(3L, 1L, 1L, 2L, 1L, 1L))
 )
 ```
 
-Three examples contain thousands separators. One is a range with two amounts.
-Two lack a dollar sign or dollar word. One has no number. The categories
-overlap, so this table is a checklist rather than a count of distinct rows.
+One example gives a range, one gives only a maximum, and one has no number.
+Three examples contain thousands separators. One gives a five-digit amount
+without a comma. Two omit both the dollar sign and the word `dollars`.
+An example can appear in more than one category.
 
 ## Compare the parser with expected answers
 
@@ -416,7 +464,7 @@ amounts, currencies, and locale-specific formats into structured data.
 ## What to remember
 
 - A usable price needs an amount, a currency, and a unit.
-- Ranges should keep both numbers.
+- Keep both numbers in a range. For `up to` with one amount, record only the maximum.
 - A parser must not return a partial number when the text contains a longer one.
 - These counts describe 13 teaching examples and one Riverton line.
 
@@ -426,5 +474,6 @@ amount for a wage comparison.
 ## Sources
 
 - [stringr regular expression reference](https://stringr.tidyverse.org/articles/regular-expressions.html)
+- [stringr `str_match()` documentation](https://stringr.tidyverse.org/reference/str_match.html)
 - [ICU regular expression documentation](https://unicode-org.github.io/icu/userguide/strings/regexp.html)
 - [R `as.numeric()` documentation](https://stat.ethz.ch/R-manual/R-devel/library/base/html/numeric.html)

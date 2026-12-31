@@ -199,6 +199,18 @@ test("stored counts print as whole numbers", async ({ page }) => {
     .toHaveText(["1377", "335", "0.8209"]);
 });
 
+test("lesson 29 shows an upper limit in both pay tables", async ({ page }) => {
+  await page.goto("/6_entity_enrichment/29-price-parsing.html");
+  const example = (caption) => captionedTable(page, caption)
+    .locator("tbody tr").filter({ hasText: "Up to $21/hour" }).locator("td");
+  await expect(example("Author-created price examples with expected answers")).toHaveText([
+    "pay-11", "Up to $21/hour", "USD", "hour", "missing", /^21(?:\.0+)?$/
+  ]);
+  await expect(example("Parsed amount, currency, and unit")).toHaveText([
+    "pay-11", "Up to $21/hour", "$21", "USD", "hour", "missing", /^21(?:\.0+)?$/, "maximum only"
+  ]);
+});
+
 test("sentence boundary table keeps one row for each piece", async ({ page }) => {
   await page.goto("/7_sentences_and_paragraphs/35-sentence-segmentation.html");
   const found = await columnCells(
